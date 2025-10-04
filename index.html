@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Sherlok Pixi Test</title>
+  <style>
+    body { margin: 0; overflow: hidden; background: #222; }
+    canvas { display: block; }
+  </style>
+</head>
+<body>
+    <script>
+        const ASSETS = {
+          counter02: 'assets/0_2.png',
+          counter12: 'assets/1_2.png',
+          anchor: 'assets/anchor.png',
+          back: 'assets/back.jpg',
+          bg_hog: 'assets/bg_hog.jpg',
+          book: 'assets/book.png',
+          btn: 'assets/btn.png',
+          cat_1: 'assets/cat_1.png',
+          cat_2: 'assets/cat_2.png',
+          choose_what_to_play_h: 'assets/choose_what_to_play_h.png',
+          choose_what_to_play_v: 'assets/choose_what_to_play_v.png',
+          coins: 'assets/coins.png',
+          count: 'assets/count.png',
+          cup: 'assets/cup.png',
+          dog: 'assets/dog.png',
+          frame: 'assets/frame.png',
+          glow: 'assets/glow.png',
+          green_shadow: 'assets/green_shadow.png',
+          grid: 'assets/grid.png',
+          logo: 'assets/logo.png',
+          preload: 'assets/preload.jpg',
+          text_frame_h: 'assets/text_frame_h.png',
+          text_frame_v: 'assets/text_frame_v.png',
+          tint: 'assets/tint.png',
+          yellow_glow: 'assets/yellow_glow.png',
+        };
+    </script>
+  <script type="module">
+    import { Application, Sprite, Container, Ticker, AlphaFilter, Assets } from 'https://cdn.jsdelivr.net/npm/pixi.js@8.13.2/dist/pixi.mjs';
+
+    (async () => {
+        // Create a PixiJS application.
+        const app = new Application();
+        // UI assets
+        const btn = await Assets.load(ASSETS.btn);
+        const ctaTextV = await Assets.load(ASSETS.choose_what_to_play_v);
+        const ctaTextH = await Assets.load(ASSETS.choose_what_to_play_h);
+        const logo = await Assets.load(ASSETS.logo);
+        const textBackV = await Assets.load(ASSETS.text_frame_v);
+        const textBackH = await Assets.load(ASSETS.text_frame_h);
+        // Backgrounds
+        const back = await Assets.load(ASSETS.back);
+        const preloader = await Assets.load(ASSETS.preload);
+        const bg_hog = await Assets.load(ASSETS.bg_hog);
+        const grid = await Assets.load(ASSETS.grid);
+        // Game assets
+        const book = await Assets.load(ASSETS.book);
+        const dog = await Assets.load(ASSETS.dog);
+        const cat1 = await Assets.load(ASSETS.cat_1);
+        const cat2 = await Assets.load(ASSETS.cat_2);
+        const cup = await Assets.load(ASSETS.cup);
+        const coins = await Assets.load(ASSETS.coins);
+        const count = await Assets.load(ASSETS.count);
+        const counter02 = await Assets.load(ASSETS.counter02);
+        const counter12 = await Assets.load(ASSETS.counter12);
+        const anchor = await Assets.load(ASSETS.anchor);
+        const frame = await Assets.load(ASSETS.frame);
+        const glow = await Assets.load(ASSETS.glow);
+        const greenShadow = await Assets.load(ASSETS.green_shadow);
+        const tint = await Assets.load(ASSETS.tint);
+        const yellowGlow = await Assets.load(ASSETS.yellow_glow);
+
+        // Intialize the application.
+        await app.init({ background: '#1099bb', resizeTo: window });
+
+        // Then adding the application's canvas to the DOM body.
+        document.body.appendChild(app.canvas);
+
+        // Constants
+        const REF_SHORT_SIDE = 900; // reference short side (px) where UI scale = 1
+        const LANDSCAPE_BTN_SCALE_MULT = 0.75; // button scale multiplier in landscape (75% of UI scale)
+        const BASE_SPACING = 16; // base spacing between elements in px
+        const MARGIN_RATIO = 0.05; // desired top/bottom margin as fraction of screen height
+
+        // Filters
+        const alphaFilter = new AlphaFilter(1);
+        // Preloader screen
+        const preloaderSprite = Sprite.from(preloader);
+        preloaderSprite.anchor.set(0.5, 0.5);
+        preloaderSprite.zIndex = 99;
+        // background
+        const bgSprite = Sprite.from(back);
+        bgSprite.anchor.set(0.5, 0.5);
+        // Add backgrounds
+        app.stage.addChild(preloaderSprite, bgSprite);
+        bgSprite.zIndex = -1;
+        // Define containers
+        const topUiContainer = new Container();
+        const gamesConteiner = new Container();
+        const match3Container = new Container();
+        const hogContainer = new Container();
+
+        // Add elements to containers
+        // Top UI
+        topUiContainer.pivot.set(topUiContainer.width / 2, topUiContainer.height / 2)
+        const logoSprite = Sprite.from(logo);
+        const textBgH = Sprite.from(textBackH);
+        const textBgV = Sprite.from(textBackV);
+        const textH = Sprite.from(ctaTextH);
+        const textV = Sprite.from(ctaTextV);;
+        const btnSprite = Sprite.from(btn);
+ 
+        app.stage.addChild(gamesConteiner, topUiContainer, btnSprite);
+        gamesConteiner.addChild(match3Container, hogContainer);
+
+        topUiContainer.addChild(textBgH, textH, textBgV, textV, logoSprite);
+
+        textBgH.visible = textH.visible = false;
+        textBgV.visible = textV.visible = false;
+
+        let lastW = 0, lastH = 0;
+
+        app.ticker.add((time) => {
+            if (preloaderSprite.visible) alignToParent(preloaderSprite);
+            alignToParent(bgSprite);
+
+            if (app.screen.width !== lastW || app.screen.height !== lastH) {
+                lastW = app.screen.width;
+                lastH = app.screen.height;
+                // Important: after stage/container children updated, recompute layout
+                layoutTopUiAndButton();
+            }
+        });
+
+        layoutTopUiAndButton();
+        setAnchors();
+        
+        // Hide preloader
+        const hidePreloader = new Ticker();
+        hidePreloader.add((time) =>{
+            preloaderSprite.alpha -= 0.025;
+            if (preloaderSprite.alpha <= 0) {
+                preloaderSprite.visible = false;
+                hidePreloader.stop();
+            }
+        });
+        
+        setTimeout(() => {
+            hidePreloader.start();
+        }, 500);
+
+        // region Utility
+
+        function setAnchors() {
+            logoSprite.anchor.set(0.5, 1);   // horizontally centered, bottom align (logo sits above bg)
+            textBgH.anchor.set(0.5, 0.5);    // center both axes
+            textBgV.anchor.set(0.5, 0.5);
+            textH.anchor.set(0.5, 0.5);      // now text is centered inside the background
+            textV.anchor.set(0.5, 0.5);
+            btnSprite.anchor.set(0.5, 0.5);  // center the button
+        }
+
+        function getActivePair() {
+            const isL = isLandscape();
+            return {
+                bg: isL ? textBgH : textBgV,
+                text: isL ? textH : textV,
+                isLandscape: isL
+            };
+        }
+
+        function computeUiScale() {
+            const short = Math.min(app.screen.width, app.screen.height);
+            let scale = short / REF_SHORT_SIDE;
+            return scale;
+        }
+
+        function layoutTopUiAndButton() {
+            const { bg: activeBg, text: activeText, isLandscape: isL } = getActivePair();
+
+            // 1. compute ui scale and apply
+            const uiScale = computeUiScale();
+            topUiContainer.scale.set(uiScale);
+            // Choose visible pair
+            textBgH.visible = textH.visible = isL;
+            textBgV.visible = textV.visible = !isL;
+            // keep text/bg centered locally
+            activeBg.x = 0; activeBg.y = 0;
+            activeText.x = 0; activeText.y = 0;
+            // position logo above bg (spacing visually consistent -> divide by uiScale to keep px spacing)
+            logoSprite.x = 0;
+            logoSprite.y = - (activeBg.height / 2) - Math.round(BASE_SPACING / uiScale);
+
+            // recompute pivot (do this after we set container.scale)
+            const bounds = topUiContainer.getLocalBounds();
+            topUiContainer.pivot.set(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+
+            // horizontal placement: center of top half (portrait) or right half (landscape)
+            topUiContainer.x = isL ? app.screen.width * 0.75 : app.screen.width * 0.5;
+
+            if (!isL) {
+                // ---------- PORTRAIT ----------
+                topUiContainer.y = app.screen.height * 0.25;
+
+                // Button: full UI scale, close to bottom edge with safe margin
+                btnSprite.scale.set(uiScale);
+                const margin = Math.max(8, Math.round(app.screen.height * 0.05)); // 5% safe margin
+                const btnHalfH = (btnSprite.height / 2) * btnSprite.scale.y;
+                btnSprite.x = app.screen.width * 0.5;
+                btnSprite.y = app.screen.height - margin - btnHalfH;
+
+                // clamp vertically
+                const minY = btnHalfH + 4;
+                const maxY = app.screen.height - btnHalfH - 4;
+                btnSprite.y = Math.min(maxY, Math.max(minY, btnSprite.y));
+            } else {
+                // ---------- LANDSCAPE ----------
+                // center the active text exactly on screen Y
+                const centerY = app.screen.height / 2;
+                const pivotY = topUiContainer.pivot.y;
+                topUiContainer.y = centerY - (activeText.y - pivotY);
+
+                // compute activeBg bottom world Y correctly using getGlobalPosition and current scale
+                const activeBgGlobal = activeBg.getGlobalPosition(); // world origin of activeBg
+                const activeBgHalfHScaled = (activeBg.height / 2) * topUiContainer.scale.y;
+                const activeBgBottomWorldY = activeBgGlobal.y + activeBgHalfHScaled;
+
+                // desired button scale and initial placement
+                btnSprite.scale.set(uiScale * LANDSCAPE_BTN_SCALE_MULT);
+                const btnHalfH = (btnSprite.height / 2) * btnSprite.scale.y;
+                const desiredBtnTop = activeBgBottomWorldY + Math.round(BASE_SPACING / uiScale); // px
+                let intendedBtnY = desiredBtnTop + btnHalfH;
+
+                // clamp intendedBtnY into screen with margins
+                const margin = Math.max(8, Math.round(app.screen.height * 0.03));
+                const minY = btnHalfH + margin;
+                const maxY = app.screen.height - btnHalfH - margin;
+                intendedBtnY = Math.min(maxY, Math.max(minY, intendedBtnY));
+
+                // Check for intersection: compute button top and activeBg bottom, if button top <= activeBgBottom + smallGap -> overlap
+                const intendedBtnTop = intendedBtnY - btnHalfH;
+                const smallGap = Math.round(BASE_SPACING / uiScale);
+                const overlap = (activeBgBottomWorldY + smallGap) - intendedBtnTop; // >0 means overlap
+
+                if (overlap > 0) {
+                    // Nudge the topUiContainer up by overlap amount (so BG/Text moves up and button moves down)
+                    // But don't push it so far the logo goes offscreen; clamp top gap to margin
+                    topUiContainer.y -= overlap;
+
+                    // after shift, ensure logo top isn't above margin (logoTopWorld should be >= margin)
+                    const logoGlobal = logoSprite.getGlobalPosition();
+                    const logoTopWorld = logoGlobal.y - (logoSprite.height * topUiContainer.scale.y); // since logo.anchor.y = 1
+                    const logoMin = margin;
+                    if (logoTopWorld < logoMin) {
+                        // push container down so logoTopWorld == logoMin
+                        const pushDown = (logoMin - logoTopWorld);
+                        topUiContainer.y += pushDown;
+                    }
+
+                    // recompute the final button Y after the adjustments
+                    const updatedActiveBgGlobal = activeBg.getGlobalPosition();
+                    const updatedBgBottom = updatedActiveBgGlobal.y + (activeBg.height / 2) * topUiContainer.scale.y;
+                    intendedBtnY = updatedBgBottom + smallGap + btnHalfH;
+                    // clamp once again
+                    intendedBtnY = Math.min(maxY, Math.max(minY, intendedBtnY));
+                }
+
+                // finalize button position
+                btnSprite.x = topUiContainer.x;
+                btnSprite.y = intendedBtnY;
+
+                // final safety clamp horizontally (scaled width)
+                const btnHalfW = (btnSprite.width / 2) * btnSprite.scale.x;
+                btnSprite.x = Math.max(btnHalfW + 4, Math.min(app.screen.width - btnHalfW - 4, btnSprite.x));
+            }
+        }
+
+        function alignToParent(t, p = app.canvas, axis = 'xy', fit = true, pX = 0.5, pY = 0.5) {
+            if (!t || !p) return;
+            if (axis.includes('x')) t.x = p.width * pX;
+            if (axis.includes('y')) t.y = p.height * pY;
+            if (fit) fitToParent(t, p);
+        }
+
+        function fitToParent(t, p = app.canvas) {
+            if (isLandscape()) {
+                t.width = p.width;
+                t.height = p.width * (t.texture.height / t.texture.width);
+            } else {
+                t.height = p.height;
+                t.width = p.height * (t.texture.width / t.texture.height);
+            }
+        }
+
+        function isLandscape() {
+            return app.canvas.width > app.canvas.height;
+        }
+
+    })();
+  </script>
+</body>
+</html>
